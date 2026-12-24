@@ -276,6 +276,38 @@ describe("PostInterface", async (t) => {
         assert.strictEqual(Object.keys(nonexistent_pd.data).length, 0);
     });
 
+    it("can get the children of a post", () => {
+        const children = post_interface.get_children_of(init_post_id);
+
+        assert.strictEqual(children.success, true);
+        assert.strictEqual(children.data.length, 1);
+        assert.strictEqual(children.data[0].id, child_id);
+        assert.strictEqual(children.data[0].title, "My Other Favorite");
+        assert.strictEqual(children.data[0].content, undefined);
+
+        // A post that nothing follows has no children
+        const childless = post_interface.get_children_of(child_id);
+
+        assert.strictEqual(childless.success, true);
+        assert.strictEqual(childless.data.length, 0);
+    });
+
+    it("can get a post by its markdown path", () => {
+        const post = post_interface.get_post_by_md_path(
+            "views/posts/test/test2.md"
+        );
+
+        assert.strictEqual(post.success, true);
+        assert.strictEqual(post.data.id, child_id);
+
+        const missing = post_interface.get_post_by_md_path(
+            "views/posts/test/does_not_exist.md"
+        );
+
+        assert.strictEqual(missing.success, false);
+        assert.strictEqual(Object.keys(missing.data).length, 0);
+    });
+
     let aug_id;
     it("can get posts by author", async () => {
         const aug_data = await post_interface.create_post({
@@ -310,6 +342,36 @@ describe("PostInterface", async (t) => {
         assert.strictEqual(post_ids.data.includes(1), true);
         assert.strictEqual(post_ids.data.includes(2), true);
         assert.strictEqual(post_ids.data.includes(3), true);
+    });
+
+    it("can get metadata for all posts", () => {
+        const posts_meta = post_interface.get_all_posts_meta();
+
+        assert.strictEqual(posts_meta.success, true);
+
+        const ids = posts_meta.data.map((p) => p.id);
+        assert.strictEqual(posts_meta.data.length, 3);
+        assert.strictEqual(ids.includes(init_post_id), true);
+        assert.strictEqual(ids.includes(child_id), true);
+        assert.strictEqual(ids.includes(aug_id), true);
+
+        posts_meta.data.forEach((p) => {
+            assert.strictEqual(typeof p.title, 'string');
+            assert.strictEqual(typeof p.md_path, 'string');
+            assert.strictEqual(typeof p.ts_unix_sec, 'number');
+            assert.strictEqual(typeof p.ts_readable, 'string');
+            assert.strictEqual(typeof p.meta_description, 'string');
+            assert.strictEqual(p.content, undefined);
+        });
+
+        // Newest first
+        for (let i = 1; i < posts_meta.data.length; i++) {
+            assert.strictEqual(
+                posts_meta.data[i - 1].ts_unix_sec >=
+                    posts_meta.data[i].ts_unix_sec,
+                true
+            );
+        }
     });
 
     let init_ts;

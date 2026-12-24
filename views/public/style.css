@@ -1,41 +1,315 @@
-#master-container {
-    display: grid;
-    width: 100vw;
-    min-height: 100vh;
+/*
+  Fraunces for titles (upright) and for the name, mark and small labels
+  (italic); Newsreader for reading.
+  Loaded after reset.css. Font files and their licences are in fonts/.
+*/
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/fraunces-latin-wonk-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/fraunces-latin-wonk-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-latin-wght-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
 }
 
-#page-container {
-    display: grid;
-    grid-template-rows: 12.5% auto;
-    outline: 3px solid red;
-    margin: 100px;
+:root {
+  color-scheme: light;   /* light unless the reader picks dark; see the script in layout.html */
+
+  --paper: #faf6f0;
+  --tint: #f2ebe1;      /* code */
+  --ink: #241a17;
+  --muted: #6b5b53;     /* dates, descriptions, captions */
+  --line: #e0d5c9;
+  --accent: #a82a1b;    /* links, current page, the mark */
+
+  --title: "Fraunces", "Palatino Linotype", Palatino, Georgia, serif;
+  --text: "Newsreader", Charter, Georgia, serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+
+  --body: 1.1875rem;
+  --column: 41rem;
+  --gutter: 1.375rem;
+}
+@media (min-width: 48rem) {
+  :root { --body: 1.3125rem; }
 }
 
-#logo-header-container {
-    display: grid;
-    grid-template-columns: 20% auto;
-    outline: 3px solid green;
+/* Dark theme, chosen with the button in the header. Neutral graphite, so
+   that the red is the only warm thing on the page. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper: #1b1c1e;
+  --tint: #26272a;
+  --ink: #dddad3;
+  --muted: #a19d95;
+  --line: #34343a;
+  --accent: #e66b57;
 }
 
-#nav-content-footer-container {
-    display: grid;
-    grid-template-columns: 20% auto;
-    outline: 3px solid green;
-    height: stretch;
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 var(--body)/1.6 var(--text);
+  font-variant-numeric: oldstyle-nums;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: auto;   /* reset.css thins the type on macOS */
 }
 
-#content-footer-container {
-    display: grid;
-    grid-template-rows: 95% auto;
-    outline: 3px solid yellow;
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+.skip { position: absolute; left: -999rem; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 1; padding: .5rem 1rem; background: var(--paper); }
+
+.top, main, .foot {
+  max-width: calc(var(--column) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
 
-/* Progress!! TODO: Tune this to not use px units. */
-@media (min-width: 1250px) {
-    #page-container {
-        /* margin: 100px max(calc(100% - 1150px), 100px); */
-        width: 1050px;
-        justify-self: center;
-    }
+/* Header */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 2rem;
+  padding-top: clamp(1.25rem, 5vw, 3.25rem);
+}
+.mark { display: flex; align-items: center; min-height: 44px; color: var(--accent); }
+.mark svg { display: block; width: auto; height: 2.375rem; }
+.top nav { display: flex; column-gap: 1.625rem; }
+.top nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 1.125rem;
+  text-decoration: none;
+}
+.top nav a:hover { color: var(--accent); text-decoration: underline; }
+.top nav [aria-current] { color: var(--accent); font-style: italic; }
+
+/* Theme button: a crescent in the light theme, a sun in the dark one.
+   It is hidden until the script in <head> has run. */
+
+.theme {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -12px 0 -.5rem;   /* the icon, not the hit area, meets the column edge */
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.theme[hidden] { display: none; }
+.theme:hover { color: var(--accent); }
+.theme:focus-visible { outline-offset: -6px; }
+.theme svg { display: block; width: 20px; height: 20px; overflow: visible; translate: 0 -1.5px; }
+.theme .orb { fill: currentColor; transform-origin: 12px 12px; }
+.theme .rays {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+  opacity: 0;
+  transform: rotate(-60deg) scale(.5);
+}
+[data-theme="dark"] .theme .orb { transform: scale(.55); }
+[data-theme="dark"] .theme .cut { transform: translate(10px, -10px); }
+[data-theme="dark"] .theme .rays { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme .orb, .theme .cut { transition: transform .4s cubic-bezier(.4, 0, .2, 1); }
+  .theme .rays { transition: transform .4s cubic-bezier(.4, 0, .2, 1), opacity .3s; }
+  /* Only while the theme is changing, never on page load */
+  .theme-change, .theme-change *:not(.orb, .cut, .rays) {
+    transition: background-color .3s, color .3s, border-color .3s, fill .3s !important;
+  }
 }
 
+/* Titles */
+
+h1, h2, h3, h4, .title {
+  font-family: var(--title);
+  font-variation-settings: "WONK" 0;   /* plain h and l, no curled ascenders */
+  font-weight: 520;
+  text-wrap: balance;
+}
+/* Italic is kept for the name, the mark and the small labels */
+.label, .year { font-style: italic; font-weight: 500; }
+h1 {
+  margin: clamp(3.75rem, 11vw, 6.5rem) 0 0;
+  font-size: clamp(2.25rem, 1.6rem + 3vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -.012em;
+}
+
+/* Home */
+
+.name svg { display: block; width: min(100%, 33rem); height: auto; }
+.bio {
+  margin: clamp(1.75rem, 5vw, 2.75rem) 0 0;
+  font-size: clamp(1.375rem, 1.2rem + .9vw, 1.75rem);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.bio span { white-space: nowrap; }
+.label { margin: clamp(3.5rem, 9vw, 5.5rem) 0 .5rem; color: var(--accent); font-size: 1.375rem; line-height: 1.3; }
+
+/* Lists of posts */
+
+.posts { margin: 0; padding: 0; list-style: none; }
+.posts li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 1.25rem;
+  align-items: baseline;
+  padding: .5rem 0 1.25rem;
+}
+.posts li:first-child { padding-top: 0; }
+.posts li + li { border-top: 1px solid var(--line); }
+.title {
+  min-height: 44px;
+  padding: .7rem 0 .2rem;
+  color: var(--ink);
+  font-size: 1.4375rem;
+  line-height: 1.22;
+  letter-spacing: -.005em;
+  text-decoration: none;
+}
+.title:hover { color: var(--accent); }
+.title:focus-visible { outline-offset: 0; }
+.posts time { color: var(--muted); font-size: 1.0625rem; white-space: nowrap; }
+.posts p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 1.125rem; line-height: 1.45; text-wrap: pretty; }
+.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: .75rem; }
+.empty-note { margin-top: 1rem; color: var(--muted); }
+
+/* Post */
+
+.dates { display: flex; flex-wrap: wrap; column-gap: 1.25em; margin: 1.25rem 0 0; color: var(--muted); font-size: 1.125rem; }
+.dates span { white-space: nowrap; }
+.post-body { margin-top: clamp(2.25rem, 6vw, 3.25rem); }
+.post-body > * { margin: 0 0 1.35em; }
+.post-body p, .post-body li { hanging-punctuation: first; text-wrap: pretty; overflow-wrap: break-word; }
+.post-body h2 { margin: 2.1em 0 .55em; font-size: 1.75rem; line-height: 1.18; letter-spacing: -.008em; }
+.post-body h3 { margin: 1.9em 0 .5em; font-size: 1.375rem; line-height: 1.25; letter-spacing: 0; }
+.post-body h4 { margin: 1.8em 0 .45em; font-size: 1.1875rem; line-height: 1.3; letter-spacing: 0; }
+.post-body :is(h5, h6) { margin: 1.8em 0 .4em; font-size: 1em; font-weight: 600; }
+.post-body ol, .post-body ul { padding-left: 1.5em; }
+.post-body li + li { margin-top: .55em; }
+.post-body :is(li, blockquote) > * + * { margin-top: .7em; }
+.post-body li::marker { color: var(--muted); }
+.post-body blockquote { margin: 1.9em 0; padding-left: 1.5em; font-size: 1.2em; font-style: italic; line-height: 1.4; }
+.post-body blockquote > :last-child { margin-bottom: 0; }
+.post-body blockquote > :first-child { margin-top: 0; }
+.post-body hr { width: 4rem; height: 0; margin: 2.75em 0; border: 0; border-top: 1px solid var(--muted); }
+
+.post-body code { font-family: var(--mono); font-size: .82em; font-variant-numeric: normal; }
+.post-body :not(pre) > code { padding: .1em .3em; background: var(--tint); }
+.post-body pre { margin: 1.7em 0; padding: 1.15rem 1.35rem; overflow-x: auto; background: var(--tint); font-size: .9375rem; line-height: 1.65; tab-size: 4; }
+.post-body pre code { font-size: 1em; }
+
+.post-body table { display: block; width: fit-content; max-width: 100%; margin: 1.7em 0; overflow-x: auto; border-collapse: collapse; font-size: 1.125rem; font-variant-numeric: lining-nums tabular-nums; }
+.post-body th { padding: 0 0 .5rem; color: var(--muted); font-weight: 400; font-style: italic; }
+.post-body td { padding: .5rem 0; border-top: 1px solid var(--line); }
+.post-body :is(th, td) + :is(th, td) { padding-left: clamp(1rem, 7vw, 4.5rem); }
+
+/* An image on its own line arrives as <p class="post-figure"><a><img></a></p>;
+   a caption is the next paragraph when it is only emphasis. */
+.post-body img { display: block; max-width: 100%; height: auto; }
+.post-body .post-figure { margin: 2.1em 0 .8em; }
+.post-body .post-figure a { display: block; width: fit-content; max-width: 100%; }
+.post-body .post-figure + p:has(> em:only-child) { margin-bottom: 2.1em; color: var(--muted); font-size: 1.0625rem; line-height: 1.45; }
+
+.post-body .katex { font-size: 1.08em; }
+.post-body .math-display { margin: 1.7em -.3em; padding: .25em .3em; overflow-x: auto; overflow-y: hidden; }
+.post-body .math-display .katex-display { margin: 0; text-align: left; }
+.post-body .math-display .katex-display > .katex { font-size: 1.3em; text-align: left; }
+
+.after { margin-top: 4rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.after p { margin: 0; color: var(--muted); font-size: 1.125rem; }
+.series { display: grid; gap: 1.25rem 2.5rem; margin: 1.75rem 0; }
+.series a { display: block; color: var(--ink); text-decoration: none; }
+.series span { display: block; }
+.series .rel { color: var(--muted); font-size: 1.0625rem; }
+.series .title { min-height: 0; padding: 0; font-size: 1.4375rem; }
+.series a:hover .title { color: var(--accent); }
+@media (min-width: 40rem) {
+  .series { grid-template-columns: 1fr 1fr; }
+}
+
+/* Archive and 404 */
+
+.year { margin: 3.25rem 0 .25rem; color: var(--accent); font-size: 1.625rem; line-height: 1.2; font-variant-numeric: oldstyle-nums; }
+h1 + .year { margin-top: 2.5rem; }
+.lost { margin: 1.5rem 0 0; max-width: 34rem; }
+
+/* Footer */
+
+.foot {
+  margin-top: clamp(4.5rem, 12vw, 7rem);
+  padding-bottom: 3rem;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+
+@media (max-width: 36rem) {
+  .mark svg { height: 2.125rem; }
+  .top { column-gap: .75rem; }
+  .top nav { column-gap: .875rem; }
+  .theme { margin-left: -.625rem; }
+  .posts li { grid-template-columns: 1fr; }
+  .posts time { margin-bottom: .3rem; font-size: 1rem; }
+  .post-body h2 { font-size: 1.6875rem; }
+  .post-body table { font-size: 1.0625rem; }
+  .post-body :is(th, td) + :is(th, td) { padding-left: .875rem; }
+  .post-body pre { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
+  .post-body pre { font-size: .875rem; }
+}
+
+@media print {
+  :root, :root[data-theme="dark"] {
+    --paper: #fff; --ink: #000; --muted: #444; --line: #ccc; --tint: #f4f4f4; --accent: #a82a1b;
+    --body: 11pt;
+  }
+  .top nav, .skip, .series, .more { display: none; }
+  .post-body pre { white-space: pre-wrap; }
+}

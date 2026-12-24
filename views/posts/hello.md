@@ -6,7 +6,7 @@
 
 Welcome to my *second* post. It contains **important** information
 
-![image](http://127.0.0.1:3009/test.png)
+![A tiled desktop with four terminal windows](/test.png)
 
 $$
 softmax(\mathbf{x})_i=\frac{e^{-x_i}}{\sum_{j=1}^{n}e^{-x_j}}

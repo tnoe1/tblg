@@ -81,18 +81,23 @@
         - Posts will be `.md` files that get parsed into html
     - [x] Inject meta-description into html
     - [ ] Figure out site layout
-        - [ ] Polish up home page
+        - [x] Polish up home page
         - [ ] Create site logo
-        - [ ] Add post links to home page
-            - [ ] Write method that checks the database for posts and uses that to
+        - [x] Add post links to home page
+            - [x] Write method that checks the database for posts and uses that to
                   curate list available posts viewable by user.
                 - [ ] Add parser for enabling hidden (in-progress) posts that aren't
                       viewable.
-            - [ ] Make post viewing interface congruent with home (i.e. make
+            - [x] Make post viewing interface congruent with home (i.e. make
             website seem consistent across views)
-                - [ ] Polish post template wrapper html for easy navigation
+                - [x] Polish post template wrapper html for easy navigation
+        - [x] Re-add "Misc" nav item once a page exists for it (dropped from
+              nav during redesign to avoid dead links)
+            - [ ] Replace the /misc placeholder note with real content
+                - Hidden from the nav again until then (the page still
+                  exists at /misc; re-add the link in `views/layout.html`)
     - [ ] Add `IMAGE_URL` to `load_post` and `post_template`
-    - [ ] Make mobile friendly and add media queries adjusting for screen wideness
+    - [x] Make mobile friendly and add media queries adjusting for screen wideness
 - [ ] Put TLS (https) concern at infrastructure layer via NGINX
 - [ ] Dockerize
 - [ ] Deploy (AWS?)

@@ -210,6 +210,50 @@ class PostInterface extends LoggedEntity {
         return { success, data, message };
     }
 
+    /**
+     * Gets the post whose markdown source lives at md_path. Used to resolve
+     * a url slug (derived from the markdown filename) to a post.
+     */
+    get_post_by_md_path(md_path) {
+        const stmt = this.#db.prepare(
+            `SELECT * FROM posts WHERE md_path = ? ORDER BY id ASC LIMIT 1`
+        );
+        let data = stmt.get(md_path);
+
+        let message = `Successfully retrieved post with md_path ${md_path}`;
+        let success = true;
+        if (data === undefined) {
+            success = false;
+            message = `Couldn't find a post with md_path ${md_path}`;
+            data = {};
+        }
+
+        return { success, data, message };
+    }
+
+    /**
+     * Gets display metadata for the posts that name the given post as their
+     * parent (i.e. the posts that follow it in a series), oldest first.
+     */
+    get_children_of(id) {
+        const stmt = this.#db.prepare(
+            `SELECT id, title, md_path, ts_unix_sec, ts_readable
+                FROM posts
+                WHERE parent = ?
+                ORDER BY ts_unix_sec ASC, id ASC`
+        );
+        const data = stmt.all(id);
+
+        let message = `Successfully retrieved ${data.length} children of ` +
+            `post ${id}`;
+        let success = true;
+        if (data.length === 0) {
+            message = `Couldn't find any children of post ${id}`;
+        }
+
+        return { success, data, message };
+    }
+
     get_posts_by_author(author) {
         const stmt = this.#db.prepare(`SELECT * FROM posts WHERE author = ?`);
         const data = stmt.all(author);
@@ -306,6 +350,28 @@ class PostInterface extends LoggedEntity {
         let success = true;
         if (data.length === 0) {
             message = `Couldn't find any posts with category ${category}`;
+        }
+
+        return { success, data, message };
+    }
+
+    /**
+     * Gets display metadata for every post, newest first.
+     */
+    get_all_posts_meta() {
+        const stmt = this.#db.prepare(
+            `SELECT id, title, md_path, ts_unix_sec, ts_readable,
+                    last_updated_readable, meta_description
+                FROM posts
+                ORDER BY ts_unix_sec DESC`
+        );
+        const data = stmt.all();
+
+        let message = `Successfully retrieved metadata for ${data.length} ` +
+            `posts`;
+        let success = true;
+        if (data.length === 0) {
+            message = `Couldn't find any posts`;
         }
 
         return { success, data, message };

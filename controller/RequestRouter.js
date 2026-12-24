@@ -4,6 +4,33 @@ const LoggedEntity = require("../lib/LoggedEntity");
 
 const PUBLIC_PATH = path.resolve(__dirname, "../views/public");
 
+// Third-party assets served straight out of node_modules, so that the site
+// doesn't depend on a CDN. Only files matching `include` are exposed.
+const VENDOR_MOUNTS = [
+    {
+        url_prefix: "/vendor/katex",
+        dir: path.resolve(__dirname, "../node_modules/katex/dist"),
+        include: /^(katex\.min\.css|fonts\/[^/]+\.woff2)$/
+    }
+];
+
+const CONTENT_TYPES = {
+    'jpg': "image/jpeg",
+    'jpeg': "image/jpeg",
+    'png': "image/png",
+    'webp': "image/webp",
+    'gif': "image/gif",
+    'html': "text/html; charset=UTF-8",
+    'css': "text/css; charset=UTF-8",
+    'svg': "image/svg+xml",
+    'xml': "application/xml",
+    'txt': "text/plain; charset=UTF-8",
+    'ico': "image/x-icon",
+    'woff2': "font/woff2"
+};
+
+const POST_URL_PREFIX = "/writing/";
+
 class RequestRouter extends LoggedEntity {
     #services;
 
@@ -11,28 +38,144 @@ class RequestRouter extends LoggedEntity {
         super("req-router");
         this.route_map = {
             "/": this.serve_home.bind(this),
-            "/posts": this.serve_post.bind(this),
+            "/writing": this.serve_writing.bind(this),
+            "/misc": this.serve_misc.bind(this),
+            "/posts": this.redirect_legacy_post.bind(this),
+            "/feed.xml": this.serve_feed.bind(this),
             "/test": this.test_route.bind(this)
         };
         this.#services = services;
 
-        // Add items in public folder to route_map
-        let items;
+        // Maps a url path to the absolute path of the file it serves. Built
+        // once at startup, so a request can only ever reach a file that was
+        // found on disk here; request paths are never joined onto a
+        // directory.
+        this.asset_map = {};
+
         try {
-            items = fs.readdirSync(PUBLIC_PATH, { withFileTypes: true });
+            this._mount_assets("", PUBLIC_PATH);
         } catch (err) {
             this.logger.error(
-                `Encountered a problem while trying to ` + 
+                `Encountered a problem while trying to ` +
                 `read ${PUBLIC_PATH}: ${err}`
             );
             // Will induce a graceful server cleanup
             process.kill(process.pid, 'SIGTERM');
         }
 
-        const files = items.filter((i) => i.isFile()).map((i) => i.name);
-        files.forEach((f) => {
-            this.route_map[`/${f}`] = this.serve_asset.bind(this); 
-        });
+        for (const mount of VENDOR_MOUNTS) {
+            try {
+                this._mount_assets(mount.url_prefix, mount.dir, mount.include);
+            } catch (err) {
+                this.logger.warn(
+                    `Couldn't mount ${mount.url_prefix} from ` +
+                    `${mount.dir}: ${err}`
+                );
+            }
+        }
+    }
+
+    /**
+     * Register every file under `dir` (recursively) in the asset map.
+     *
+     * @param {String} url_prefix - url path that `dir` is served under
+     * @param {String} dir - absolute path of the directory to expose
+     * @param {RegExp} include - if given, only files whose path relative to
+     *     `dir` matches are exposed
+     */
+    _mount_assets(url_prefix, dir, include = null) {
+        const entries = fs.readdirSync(
+            dir,
+            { withFileTypes: true, recursive: true }
+        );
+
+        for (const entry of entries) {
+            if (!entry.isFile()) continue;
+
+            // Dirent.parentPath replaced Dirent.path in newer Node versions
+            const abs_path = path.join(
+                entry.parentPath ?? entry.path,
+                entry.name
+            );
+            const rel_path = path.relative(dir, abs_path)
+                .split(path.sep).join("/");
+
+            if (include !== null && !include.test(rel_path)) continue;
+            if (this._get_asset_content_type(rel_path) === null) continue;
+
+            this.asset_map[`${url_prefix}/${rel_path}`] = abs_path;
+        }
+    }
+
+    _html_response(status, status_message, content) {
+        return {
+            status: status,
+            status_message: status_message,
+            headers: {
+                'Content-Type': 'text/html; charset=UTF-8'
+            },
+            content: content
+        };
+    }
+
+    _server_error() {
+        return this._html_response(
+            500,
+            'Internal Server Error',
+            '500: Internal Server Error'
+        );
+    }
+
+    /**
+     * Respond with a rendered page, or a 500 if the page failed to render.
+     */
+    _page_response(page_html, status = 200, status_message = 'OK') {
+        if (page_html === null) return this._server_error();
+
+        return this._html_response(status, status_message, page_html);
+    }
+
+    async _not_found(req_obj) {
+        const page_html = await this.#services.load_not_found();
+
+        // Fall back to plain text if even the 404 page can't be rendered
+        if (page_html === null) {
+            return this._html_response(404, 'Not Found', '404: Not Found');
+        }
+
+        return this._html_response(404, 'Not Found', page_html);
+    }
+
+    _redirect(location) {
+        return {
+            status: 301,
+            status_message: 'Moved Permanently',
+            headers: {
+                'Location': location,
+                'Content-Type': 'text/plain; charset=UTF-8'
+            },
+            content: `Moved to ${location}\n`
+        };
+    }
+
+    /**
+     * Decode a request path and strip any trailing slash, so that
+     * "/writing/" and "/writing" are the same page.
+     */
+    _normalize_path(raw_path) {
+        let normalized;
+        try {
+            normalized = decodeURIComponent(raw_path);
+        } catch (err) {
+            // Malformed percent-encoding; won't match any route
+            return raw_path;
+        }
+
+        if (normalized.length > 1) {
+            normalized = normalized.replace(/\/+$/, "") || "/";
+        }
+
+        return normalized;
     }
 
     /**
@@ -50,150 +193,98 @@ class RequestRouter extends LoggedEntity {
             `Received ${req_obj.method} request at ${req_obj.path}`
         );
 
-        if (!(req_obj.path in this.route_map)) {
-            this.logger.error(`${req_obj.path} is an invalid route`);
-            return {
-                status: 404,
-                status_message: 'Bad Request',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '404: Bad Request'
-            };
+        const req_path = this._normalize_path(req_obj.path);
+
+        if (Object.hasOwn(this.route_map, req_path)) {
+            return await this.route_map[req_path](req_obj);
         }
 
-        return await this.route_map[req_obj.path](req_obj);
+        if (Object.hasOwn(this.asset_map, req_path)) {
+            return await this.serve_asset(req_path);
+        }
+
+        if (req_path.startsWith(POST_URL_PREFIX)) {
+            return await this.serve_post(
+                req_obj,
+                req_path.slice(POST_URL_PREFIX.length)
+            );
+        }
+
+        this.logger.error(`${req_obj.path} is an invalid route`);
+        return await this._not_found(req_obj);
     }
 
     async serve_home(req_obj) {
-        const home_html = await this.#services.load_home()
-
-        if (home_html === null) {
-            return {
-                status: 500,
-                status_message: 'Internal server error',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '500: Internal server error'
-            };
-        }
-
-        return {
-            status: 200,
-            status_message: 'OK',
-            headers: {
-                'Content-Type': 'text/html; charset=UTF-8'
-            },
-            content: home_html 
-        };
+        return this._page_response(await this.#services.load_home());
     }
 
-    async serve_post(req_obj) {
-        const params = req_obj.params;
-        const post_id = +params.post_id;
+    async serve_writing(req_obj) {
+        return this._page_response(await this.#services.load_writing());
+    }
 
-        const post_html = await this.#services.load_post(post_id);
+    async serve_misc(req_obj) {
+        return this._page_response(await this.#services.load_misc());
+    }
+
+    /**
+     * Serve the post at /writing/<slug>.
+     */
+    async serve_post(req_obj, slug) {
+        const post_html = await this.#services.load_post(slug);
 
         if (post_html === null) {
-            return {
-                status: 500,
-                status_message: 'Internal server error',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '500: Internal server error'
-            };
+            this.logger.error(`No post found for ${req_obj.path}`);
+            return await this._not_found(req_obj);
         }
 
+        return this._page_response(post_html);
+    }
+
+    /**
+     * Posts used to live at /posts?post_id=N. Send those urls to the
+     * post's permanent address.
+     */
+    async redirect_legacy_post(req_obj) {
+        const post_id = Number(req_obj.params.post_id);
+        const location = this.#services.get_post_url_by_id(post_id);
+
+        if (location === null) return await this._not_found(req_obj);
+
+        return this._redirect(location);
+    }
+
+    async serve_feed(req_obj) {
         return {
             status: 200,
             status_message: 'OK',
             headers: {
-                'Content-Type': 'text/html; charset=UTF-8'
+                'Content-Type': 'application/atom+xml; charset=UTF-8'
             },
-            content: post_html 
+            content: this.#services.load_feed()
         };
     }
 
-    _get_asset_content_type(path) {
-        const extension = path.split(".").pop().toLowerCase();
+    _get_asset_content_type(asset_path) {
+        const extension = asset_path.split(".").pop().toLowerCase();
 
-        let ext_map = {
-            'jpg': "image/jpeg",
-            'jpeg': "image/jpeg",
-            'png': "image/png",
-            'webp': "image/webp",
-            'gif': "image/gif",
-            'html': "text/html; charset=UTF-8",
-            'css': "text/css",
-            'svg': "image/svg+xml",
-            'xml': "application/xml",
-            'txt': "text/plain",
-            'ico': "image/x-icon"
-        };
-
-        return ext_map[extension] ?? null;
+        return CONTENT_TYPES[extension] ?? null;
     }
 
-    _is_safe(asset_path) {
-        const resolved_path = path.resolve(
-            PUBLIC_PATH,
-            asset_path.split("/").pop()
-        );
-        return resolved_path.startsWith(PUBLIC_PATH + path.sep);
-    }
-
-    async serve_asset(req_obj) {
-        // Check for request issues
-        const asset_content_type = this._get_asset_content_type(req_obj.path);
-        if (!this._is_safe(req_obj.path)) {
-            this.logger.error(`Request attempted to escape from public ` +
-                `directory. Possible directory traversal attack.`);
-            return {
-                status: 404,
-                status_message: 'Bad Request',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '404: Bad Request'
-            };
-        }
-
-        if (asset_content_type === null) {
-            this.logger.error(`Request attempted to access an ` + 
-                `unsupported filetype: ${req_obj.path}`);
-            return {
-                status: 404,
-                status_message: 'Bad Request',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '404: Bad Request'
-            };
-        }
-
-        const asset = await this.#services.load_asset(
-            path.join(PUBLIC_PATH, req_obj.path)
-        );
+    /**
+     * Serve a static file. `url_path` must be a key of the asset map.
+     */
+    async serve_asset(url_path) {
+        const asset_path = this.asset_map[url_path];
+        const asset = await this.#services.load_asset(asset_path);
 
         // If something went wrong while trying to load the asset, server error.
-        if (asset === null) {
-            return {
-                status: 500,
-                status_message: 'Internal Server Error',
-                headers: {
-                    'Content-Type': 'text/html; charset=UTF-8'
-                },
-                content: '500: Internal Server Error'
-            };
-        }
+        if (asset === null) return this._server_error();
 
         return {
             status: 200,
             status_message: 'OK',
             headers: {
-                'Content-Type': asset_content_type
+                'Content-Type': this._get_asset_content_type(asset_path)
             },
             content: asset
         };
@@ -225,4 +316,3 @@ class RequestRouter extends LoggedEntity {
 }
 
 module.exports = RequestRouter;
-

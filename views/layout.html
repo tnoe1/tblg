@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{PAGE_TITLE}}</title>
+    <meta name="description" content="{{META_DESC}}">
+    <meta name="color-scheme" content="light">
+    <link rel="canonical" href="{{CANONICAL_URL}}">
+    <meta property="og:title" content="{{OG_TITLE}}">
+    <meta property="og:description" content="{{META_DESC}}">
+    <meta property="og:url" content="{{CANONICAL_URL}}">
+    <meta property="og:type" content="{{OG_TYPE}}">
+    <meta property="og:site_name" content="{{SITE_NAME}}&#39;s Blog">
+    <meta property="og:image" content="{{OG_IMAGE}}">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <link rel="alternate" type="application/atom+xml" title="{{SITE_NAME}}" href="/feed.xml">
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="preload" href="/fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/fraunces-latin-wonk-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <script>
+    /*
+      Theme. The page is light unless the reader has chosen dark with the
+      button in the header; the choice is kept in localStorage. This runs
+      before the first paint so the page never flashes the wrong theme.
+
+      Dark Reader: while our own dark theme is on, a "darkreader-lock" meta
+      tag asks the extension to leave the page alone. In the light theme
+      there is no lock, so Dark Reader is free to darken the page as usual.
+    */
+    (function () {
+        var root = document.documentElement;
+        var THEME = "theme";
+        var EXTENSION = "darkreader-seen";
+
+        function read(key) {
+            try { return localStorage.getItem(key); } catch (e) { return null; }
+        }
+        function write(key, value) {
+            try {
+                if (value === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, value);
+            } catch (e) {}
+        }
+
+        // Dark Reader marks <html> while it is restyling the page.
+        function dark_reader_active() {
+            return root.hasAttribute("data-darkreader-mode");
+        }
+
+        function lock_dark_reader(on) {
+            var lock = document.querySelector('meta[name="darkreader-lock"]');
+            if (on && !lock) {
+                lock = document.createElement("meta");
+                lock.name = "darkreader-lock";
+                document.head.appendChild(lock);
+            } else if (!on && lock) {
+                lock.remove();
+            }
+        }
+
+        function apply(theme) {
+            root.dataset.theme = theme;
+            lock_dark_reader(theme === "dark");
+
+            var scheme = document.querySelector('meta[name="color-scheme"]');
+            if (scheme) scheme.content = theme;
+
+            var button = document.getElementById("theme-toggle");
+            if (button) {
+                var label = theme === "dark"
+                    ? "Switch to light theme"
+                    : "Switch to dark theme";
+                button.setAttribute("aria-label", label);
+                button.title = label;
+            }
+        }
+
+        apply(read(THEME) === "dark" ? "dark" : "light");
+
+        // The lock hides Dark Reader from us, so note whether it is here
+        // each time a page finishes loading in the light theme.
+        window.addEventListener("load", function () {
+            if (root.dataset.theme !== "light") return;
+            setTimeout(function () {
+                write(EXTENSION, dark_reader_active() ? "1" : null);
+            }, 300);
+        });
+
+        document.addEventListener("DOMContentLoaded", function () {
+            var button = document.getElementById("theme-toggle");
+            if (!button) return;
+
+            button.hidden = false;
+            apply(root.dataset.theme);
+
+            button.addEventListener("click", function () {
+                var next = root.dataset.theme === "dark" ? "light" : "dark";
+                var extension = dark_reader_active() || read(EXTENSION) === "1";
+                if (extension) write(EXTENSION, "1");
+                write(THEME, next);
+
+                // Once locked out, Dark Reader only returns on a fresh page
+                // load, so hand the page back to it with a reload.
+                if (next === "light" && extension) {
+                    location.reload();
+                    return;
+                }
+
+                root.classList.add("theme-change");
+                apply(next);
+                setTimeout(function () {
+                    root.classList.remove("theme-change");
+                }, 350);
+            });
+        });
+    })();
+    </script>
+{{EXTRA_HEAD}}
+    <link rel="stylesheet" href="/reset.css">
+    <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+        <!-- The mark: T and N of Fraunces Italic, joined. Also at /logo.svg -->
+        <a class="mark" href="/" aria-label="{{SITE_NAME}}, home"><svg viewBox="0 0 732.9 432.3" aria-hidden="true"><path fill="currentColor" d="M101.5 4.5L101.5 4.5Q119.5 4.5 140.8 7.8Q162.1 11.1 184 15.9Q205.9 20.7 226.1 25.7C294.2 41.3 347.1 12.3 415.2 12.3Q430.2 12.3 438 18.9Q445.8 25.5 452.7 38.7L452.7 38.7Q462.3 64.5 473.4 91.2Q484.5 117.9 496.6 145.1Q508.8 172.2 521.1 198.9Q533.4 225.6 545.2 251.4Q557.1 277.2 567.9 300.9L567.9 300.9Q568.8 303 569.7 305.1L625.5 77.7L625.5 77.7Q636 38.4 654.6 19.2Q673.2 0 697.5 0L697.5 0Q713.1 0 723.1 8.7Q733.2 17.4 732.9 33Q732.6 48.6 723.3 60.8Q714 72.9 693.9 84L693.9 84Q679.8 91.8 669.6 101Q659.4 110.1 652.6 122.3Q645.9 134.4 641.4 152.1L599.4 330L599.4 330Q596.7 339.6 596.8 346.7Q597 353.7 600.9 363.6L615.6 404.7L615.6 404.7Q621 415.8 616.3 424.1Q611.7 432.3 600.3 432.3L531 432.3L531 432.3Q520.2 432.3 514.5 426.2Q508.8 420 509.1 408.6Q509.4 397.2 507.1 387.8Q504.9 378.3 499.2 367.2L499.2 367.2Q493.2 351 483.6 327.9Q474 304.8 462 277.2Q450 249.6 436.8 219.3Q423.6 189 410.4 158.1L410.4 158.1Q405.9 148.2 401.7 138.6L345.3 349.2L345.3 349.2Q340.5 369 344.2 382.4Q348 395.7 364.5 401.4L374.7 404.1L374.7 404.1Q379.8 406.2 382.8 409.8Q385.8 413.4 385.8 418.2L385.8 418.2Q385.8 425.4 381.1 428.9Q376.5 432.3 368.7 432.3L264.3 432.3L264.3 432.3Q255 432.3 250.8 428.6Q246.6 424.8 246.6 418.5L246.6 418.5Q246.6 407.7 260.4 402.9L273 399L273 399Q285.6 395.4 295.6 382.1Q305.7 368.7 311.4 346.5L371.1 120.6L371.1 120.6C379.1 86.6 334 78.2 238.6 59.1L238.6 59.1Q236.2 66.6 233.8 75.6L233.8 75.6Q227.5 97.8 219.8 125.9Q212.2 153.9 203.8 185Q195.4 216 187.1 246.3Q178.9 276.6 171.7 303.6Q164.5 330.6 158.9 350.7Q153.4 370.8 150.7 380.7L150.7 380.7Q148 389.4 150.4 393.6Q152.8 397.8 158.5 399.3L158.5 399.3L178 404.1Q190 408.9 189.1 417.3L189.1 417.3Q188.5 425.1 182.8 428.7Q177.1 432.3 167.8 432.3L167.8 432.3L27.7 432.3Q18.4 432.3 14.3 428.7Q10.3 425.1 10.6 419.4L10.6 419.4Q10.6 413.1 14.8 409.2Q19 405.3 25.6 402.9L25.6 402.9L44.8 398.7Q50.8 397.2 55.4 391.7Q60.1 386.1 63.7 375L63.7 375Q67.3 363.6 73.6 341.9Q79.9 320.1 87.7 292.1Q95.5 264 104.2 232.5Q112.9 201 121.4 169.5Q130 138 137.9 109.7Q145.9 81.3 151.9 59.1L151.9 59.1Q154.9 48.3 157.3 39.9L157.3 39.9Q148.9 38.1 141.1 36.6L141.1 36.6Q120.7 32.7 106.9 32.7L106.9 32.7Q84.7 32.7 74.9 41Q65.2 49.2 64.6 64.5L64.6 64.5Q64.3 71.7 66.1 77.6Q67.9 83.4 69.7 89.1Q71.5 94.8 71.5 102.3L71.5 102.3Q71.2 115.2 62 124.2Q52.9 133.2 37.9 133.2L37.9 133.2Q20.2 132.9 9.7 120.2Q-0.8 107.4 0.1 85.2L0.1 85.2Q0.7 62.7 12.5 44.4Q24.4 26.1 46.7 15.3Q69.1 4.5 101.5 4.5Z"/></svg></a>
+        <nav aria-label="Main">
+            <a href="/"{{NAV_HOME}}>Home</a>
+            <a href="/writing"{{NAV_WRITING}}>Writing</a>
+            <a href="/feed.xml">RSS</a>
+            <a href="https://github.com/tnoe1" rel="me">GitHub</a>
+            <button class="theme" id="theme-toggle" type="button" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <mask id="theme-crescent">
+                        <rect width="24" height="24" fill="#fff"/>
+                        <circle class="cut" cx="16.5" cy="8" r="6.5" fill="#000"/>
+                    </mask>
+                    <g mask="url(#theme-crescent)"><circle class="orb" cx="12" cy="12" r="7.5"/></g>
+                    <g class="rays">
+                        <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>
+                    </g>
+                </svg>
+            </button>
+        </nav>
+    </header>
+
+    <main id="main">
+{{MAIN}}
+    </main>
+
+    <footer class="foot">Set in Fraunces and Newsreader</footer>
+</body>
+</html>
